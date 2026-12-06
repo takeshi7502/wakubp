@@ -1,6 +1,6 @@
 ﻿{
-    "version":  "1.0.1",
-    "notes":  "feat: add Argon, Carbon, Neon profiles and exclusive Router/Fixed switcher",
+    "version":  "1.0.2",
+    "notes":  "feat: /swarm worker propagation (fork:coordinator) and project workspace rule selector",
     "downloadUrl":  "https://github.com/takeshi7502/wakubp/releases/latest/download/wakubp.exe",
-    "sha256":  "9bf424d99dc5bcefc84919f9145aa49c8d4d29676f6941254fbcc3c1bb187d4c"
+    "sha256":  "23703fb51b060bbac74ef3ca6536f4e6942b05a35559c12bb7f737b2d9cfd307"
 }

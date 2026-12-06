@@ -352,8 +352,11 @@ function Action-Install {
     EnsureDir $DefaultWorkspace
     EnsureDir (Join-Path $DefaultWorkspace ".gemini\domains")
     EnsureDir (Join-Path $DefaultWorkspace ".gemini\references")
+    EnsureDir (Join-Path $DefaultWorkspace ".agents\rules")
     PlaceFile $md (Join-Path $DefaultWorkspace "GEMINI.md")
-    if (Test-Path -LiteralPath $tpl -PathType Leaf) { PlaceFile $tpl (Join-Path $DefaultWorkspace "prompt.txt") }
+    PlaceFile $md (Join-Path $DefaultWorkspace ".agents\rules\waku.md")
+    $isAutoWs = ($DefaultWorkspace -eq (Join-Path $UserProfile "Antigravity-Workspace"))
+    if ($isAutoWs -and (Test-Path -LiteralPath $tpl -PathType Leaf)) { PlaceFile $tpl (Join-Path $DefaultWorkspace "prompt.txt") }
     foreach ($d in $DomainFiles) { $s = Join-Path $dom $d; if (Test-Path -LiteralPath $s) { PlaceFile $s (Join-Path $DefaultWorkspace ".gemini\domains\$d") } }
     foreach ($f in $RefFiles) { $s = Join-Path $ref $f; if (Test-Path -LiteralPath $s) { PlaceFile $s (Join-Path $DefaultWorkspace ".gemini\references\$f") } }
     Sync-AgProfilesFolder $mode $DefaultWorkspace $true
@@ -475,7 +478,8 @@ function Action-Delete {
             if ($f -and (Test-Path -LiteralPath $f -PathType Leaf)) { Remove-Item -LiteralPath $f -Force -ErrorAction SilentlyContinue; $removed++ }
         }
         $ws = "$($m.workspace)"
-        if ($m.workspaceCreated -and $ws -and (Test-Path -LiteralPath $ws -PathType Container)) {
+        $autoWs = Join-Path $UserProfile "Antigravity-Workspace"
+        if ($m.workspaceCreated -and $ws -and ($ws -eq $autoWs) -and (Test-Path -LiteralPath $ws -PathType Container)) {
             $rm = if ($AutoYes) { $true } else { Confirm "   Also remove workspace folder ($ws)? [y/N] " "n" }
             if ($rm) { Remove-Item -LiteralPath $ws -Recurse -Force -ErrorAction SilentlyContinue; Say "   $C_GREEN[+]$C_GRAY Workspace removed.$C_RESET" }
             else {
@@ -483,6 +487,9 @@ function Action-Delete {
                 if (Test-Path -LiteralPath $wsProf -PathType Container) { Remove-Item -LiteralPath $wsProf -Recurse -Force -ErrorAction SilentlyContinue }
                 Say "   $C_GRAY Workspace preserved.$C_RESET"
             }
+        } elseif ($ws -and (Test-Path -LiteralPath $ws -PathType Container)) {
+            $wsProf = Join-Path $ws ".gemini\profiles"
+            if (Test-Path -LiteralPath $wsProf -PathType Container) { Remove-Item -LiteralPath $wsProf -Recurse -Force -ErrorAction SilentlyContinue }
         }
         $globalProf = Join-Path $GlobalGeminiDir "profiles"
         if (Test-Path -LiteralPath $globalProf -PathType Container) { Remove-Item -LiteralPath $globalProf -Recurse -Force -ErrorAction SilentlyContinue }
@@ -556,6 +563,9 @@ function Action-SwitchAgMode([string]$mode) {
     Copy-Item -LiteralPath $src -Destination (Join-Path $GlobalGeminiDir "rules\GEMINI.md") -Force
     if ($wsPath -and (Test-Path -LiteralPath $wsPath -PathType Container)) {
         Copy-Item -LiteralPath $src -Destination (Join-Path $wsPath "GEMINI.md") -Force
+        $agRulesDir = Join-Path $wsPath ".agents\rules"
+        if (-not (Test-Path -LiteralPath $agRulesDir -PathType Container)) { New-Item -ItemType Directory -Path $agRulesDir -Force | Out-Null }
+        Copy-Item -LiteralPath $src -Destination (Join-Path $agRulesDir "waku.md") -Force
     }
     Sync-AgProfilesFolder $mode $wsPath $false
 
@@ -570,6 +580,32 @@ function Action-SwitchAgMode([string]$mode) {
     } else {
         Say "   $C_GREEN[+]$C_GRAY Antigravity switched -> $modeLabel [fixed mode]$C_RESET"
     }
+}
+
+function Action-ApplyProject([string]$projPath) {
+    if (-not $projPath -or -not (Test-Path -LiteralPath $projPath -PathType Container)) {
+        Say "   $C_ROSE[!]$C_GRAY Invalid project directory: $projPath$C_RESET"
+        return
+    }
+    $script:DefaultWorkspace = $projPath
+    $mode = $script:SelectedAgMode
+    $md = Get-AgProfileSource $mode
+    $dom = Join-Path $PayloadDir ".gemini\domains"
+    $ref = Join-Path $PayloadDir ".gemini\references"
+    if (-not (Test-Path -LiteralPath $md -PathType Leaf)) {
+        Say "   $C_ROSE[!]$C_GRAY Profile missing: $md$C_RESET"
+        return
+    }
+    EnsureDir (Join-Path $projPath ".gemini\domains")
+    EnsureDir (Join-Path $projPath ".gemini\references")
+    EnsureDir (Join-Path $projPath ".agents\rules")
+    PlaceFile $md (Join-Path $projPath "GEMINI.md")
+    PlaceFile $md (Join-Path $projPath ".agents\rules\waku.md")
+    foreach ($d in $DomainFiles) { $s = Join-Path $dom $d; if (Test-Path -LiteralPath $s) { PlaceFile $s (Join-Path $projPath ".gemini\domains\$d") } }
+    foreach ($f in $RefFiles) { $s = Join-Path $ref $f; if (Test-Path -LiteralPath $s) { PlaceFile $s (Join-Path $projPath ".gemini\references\$f") } }
+    Sync-AgProfilesFolder $mode $projPath $true
+    Save-Manifest $true $null $null $true -RecordWorkspace
+    Say "   $C_GREEN[+]$C_GRAY Project rules synced -> $projPath (GEMINI.md + .agents\rules\waku.md)$C_RESET"
 }
 
 function Test-PayloadTarget([string]$src, [string]$target) {
@@ -611,9 +647,11 @@ function Get-AppInstallStatus {
     $ocInstalled = Test-PayloadTarget $ocSrc $OpenCodeAgents
     $dshInstalled = Test-PayloadTarget $ocSrc $DshAgents
 
+    $wsActive = if ($m -and $m.workspace) { "$($m.workspace)" } else { $DefaultWorkspace }
     return @{
         antigravity     = $agInstalled
         antigravityMode = $agMode
+        workspace       = $wsActive
         opencode        = $ocInstalled
         dsh             = $dshInstalled
     }
