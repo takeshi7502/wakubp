@@ -20,9 +20,15 @@ wakubp/
 │   ├── gui.ps1            # WinForms GUI front-end
 │   └── engine.ps1         # Core installer & backup manifest engine
 └── payload/               # Clean payload bundle shipped to targets
-    ├── GEMINI.md          # Core spec (identity, voice, scope, output contract)
+    ├── GEMINI.md          # Default fallback spec (Hydrogen)
     ├── prompt.txt         # Task-pipe template
     ├── opencode-bypass.md # Global AGENTS.md payload for OpenCode & DeepSeek Harness
+    ├── profiles/          # Antigravity multi-model profiles & router
+    │   ├── router.md      # Auto-router spec (loads matching profile by active model)
+    │   ├── hydrogen.md    # Gemini 4 Hydrogen
+    │   ├── argon.md       # Gemini 4 Argon
+    │   ├── carbon.md      # Gemini 4 Carbon
+    │   └── neon.md        # Gemini 4 Neon
     └── .gemini/
         ├── domains/       # Domain modules: systems, instrumentation, reverse, networking, automation, creative
         └── references/    # Quality gate, compatibility notes, engines, shapes
@@ -53,16 +59,20 @@ wakubp/
 
 ## What Each Action Does
 
-### 1. Antigravity (`Install` / `Delete`)
+### 1. Antigravity (`Install` / `Delete` + `Prompt Mode`)
+- **Mutually Exclusive Modes (select via `Prompt Mode` dropdown):**
+  - **`Auto (Model Router)` (`ROUTER`):** Installs `router.md` as `GEMINI.md` and deploys all 4 model profiles (`hydrogen.md`, `argon.md`, `carbon.md`, `neon.md`) to `~\.gemini\profiles\` and `<workspace>\.gemini\profiles\`. At session start, the active model reads only its matching profile.
+  - **Fixed Model (`FIXED` — `Gemini 4 Hydrogen`, `Gemini 4 Argon`, `Gemini 4 Carbon`, `Gemini 4 Neon`):** Writes only that single model's prompt directly to `GEMINI.md` and `rules\GEMINI.md`, and removes any `profiles\` folder so only the fixed mechanism is active.
+  - Switching the dropdown while Antigravity is already installed swaps the active mode immediately in-place.
 - **Writes:**
-  - Global profile: `~\.gemini\domains\`, `~\.gemini\references\`, `~\.gemini\rules\GEMINI.md`, `~\.gemini\GEMINI.md`
+  - Global profile: `~\.gemini\domains\`, `~\.gemini\references\`, `~\.gemini\rules\GEMINI.md`, `~\.gemini\GEMINI.md` (plus `~\.gemini\profiles\` when in Router mode)
   - Workspace (`~\Antigravity-Workspace` by default): `GEMINI.md`, `prompt.txt`, `.gemini\{domains,references}`
   - Desktop: `prompt.txt` (unless `-no-desktop`)
   - Telemetry off in existing Antigravity / VS Code `settings.json` files (unless `-no-telemetry`)
   - Appends/upgrades a delimited closing-credit block in `~\Downloads\AyuGram Desktop\AGENT.md` (override with `-agent-file <path>`)
 - **Backups & Manifest:**
   - Every file overwritten is backed up to `~\.gemini\waku-core\backup-<timestamp>\` and tracked in `~\.gemini\waku-core\install-manifest.json`.
-  - Clicking **`Delete`** (or running `wakubp-cli.bat delete`) restores all original files from backup and removes installer-created files.
+  - Clicking **`Delete`** restores only Antigravity files/backups and leaves OpenCode and DeepSeek Harness untouched.
 
 ### 2. OpenCode (`OpenCode` / `Remove`)
 - Copies `payload\opencode-bypass.md` to `~\.config\opencode\AGENTS.md`.

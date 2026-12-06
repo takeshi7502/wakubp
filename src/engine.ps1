@@ -12,7 +12,7 @@ param (
 $ErrorActionPreference = "Stop"
 
 # --- args ---------------------------------------------------------------------
-$Command = ""; $AutoYes = $false; $NoDesktop = $false; $NoTelemetry = $false; $WorkspaceArg = ""; $AgentFileArg = ""
+$Command = ""; $AutoYes = $false; $NoDesktop = $false; $NoTelemetry = $false; $WorkspaceArg = ""; $AgentFileArg = ""; $AgModeArg = ""
 if ($ArgsList) {
     for ($i = 0; $i -lt $ArgsList.Count; $i++) {
         $a = $ArgsList[$i]
@@ -28,6 +28,8 @@ if ($ArgsList) {
         elseif ($n -match '^(y|yes)$') { $AutoYes = $true }
         elseif ($n -eq 'no-desktop') { $NoDesktop = $true }
         elseif ($n -eq 'no-telemetry') { $NoTelemetry = $true }
+        elseif ($n -eq 'mode') { if (($i + 1) -lt $ArgsList.Count) { $i++; $AgModeArg = $ArgsList[$i] } }
+        elseif ($n -match '^mode=(.+)$') { $AgModeArg = $a.Substring($a.IndexOf('=') + 1) }
         elseif ($n -match '^(agent-file|agent)$') { if (($i + 1) -lt $ArgsList.Count) { $i++; $AgentFileArg = $ArgsList[$i] } }
         elseif ($n -match '^agent-file=(.+)$') { $AgentFileArg = $a.Substring($a.IndexOf('=') + 1) }
         elseif ($n -eq 'workspace') { if (($i + 1) -lt $ArgsList.Count) { $i++; $WorkspaceArg = $ArgsList[$i] } }
@@ -85,6 +87,15 @@ if ((-not (Test-Path -LiteralPath $CoreDir)) -and (Test-Path -LiteralPath $Legac
 $ManifestPath = Join-Path $CoreDir "install-manifest.json"
 $DomainFiles = @("systems.md", "instrumentation.md", "reverse.md", "networking.md", "automation.md", "creative.md")
 $RefFiles = @("core.md", "compatibility.md", "shapes.md", "engines.md")
+$AgModeList = @(
+    @{ id = "router";   label = "Auto (Model Router)" },
+    @{ id = "hydrogen"; label = "Gemini 4 Hydrogen" },
+    @{ id = "argon";    label = "Gemini 4 Argon" },
+    @{ id = "carbon";   label = "Gemini 4 Carbon" },
+    @{ id = "neon";     label = "Gemini 4 Neon" }
+)
+$AgProfileModels = @("hydrogen", "argon", "carbon", "neon")
+$script:SelectedAgMode = if ($AgModeArg -and ($AgModeList.id -contains $AgModeArg.ToLowerInvariant())) { $AgModeArg.ToLowerInvariant() } else { "router" }
 
 $Stamp = Get-Date -Format "yyyyMMdd-HHmmss"
 $script:BackupRoot = Join-Path $CoreDir "backup-$Stamp"
@@ -204,6 +215,48 @@ function PlaceFile([string]$src, [string]$dst) {
     Copy-Item -LiteralPath $src -Destination $dst -Force
 }
 
+function Get-AgModeLabel([string]$mode) {
+    foreach ($item in $AgModeList) {
+        if ($item.id -eq $mode) { return $item.label }
+    }
+    return "Auto (Model Router)"
+}
+
+function Get-AgProfileSource([string]$mode) {
+    $p = Join-Path $PayloadDir "profiles\$mode.md"
+    if (Test-Path -LiteralPath $p -PathType Leaf) { return $p }
+    return (Join-Path $PayloadDir "GEMINI.md")
+}
+
+function Sync-AgProfilesFolder([string]$mode, [string]$wsPath, [bool]$trackNew) {
+    $globalProf = Join-Path $GlobalGeminiDir "profiles"
+    $wsProf = if ($wsPath) { Join-Path $wsPath ".gemini\profiles" } else { "" }
+
+    if ($mode -eq "router") {
+        if ($trackNew) { EnsureDir $globalProf } elseif (-not (Test-Path -LiteralPath $globalProf -PathType Container)) { New-Item -ItemType Directory -Path $globalProf -Force | Out-Null }
+        foreach ($pm in $AgProfileModels) {
+            $src = Join-Path $PayloadDir "profiles\$pm.md"
+            $dst = Join-Path $globalProf "$pm.md"
+            if (Test-Path -LiteralPath $src -PathType Leaf) {
+                if ($trackNew) { PlaceFile $src $dst } else { Copy-Item -LiteralPath $src -Destination $dst -Force }
+            }
+        }
+        if ($wsPath -and (Test-Path -LiteralPath $wsPath -PathType Container)) {
+            if ($trackNew) { EnsureDir $wsProf } elseif (-not (Test-Path -LiteralPath $wsProf -PathType Container)) { New-Item -ItemType Directory -Path $wsProf -Force | Out-Null }
+            foreach ($pm in $AgProfileModels) {
+                $src = Join-Path $PayloadDir "profiles\$pm.md"
+                $dst = Join-Path $wsProf "$pm.md"
+                if (Test-Path -LiteralPath $src -PathType Leaf) {
+                    if ($trackNew) { PlaceFile $src $dst } else { Copy-Item -LiteralPath $src -Destination $dst -Force }
+                }
+            }
+        }
+    } else {
+        if (Test-Path -LiteralPath $globalProf -PathType Container) { Remove-Item -LiteralPath $globalProf -Recurse -Force -ErrorAction SilentlyContinue }
+        if ($wsProf -and (Test-Path -LiteralPath $wsProf -PathType Container)) { Remove-Item -LiteralPath $wsProf -Recurse -Force -ErrorAction SilentlyContinue }
+    }
+}
+
 # --- actions ------------------------------------------------------------------
 function Save-Manifest([bool]$wsExisted, $ocState, $dshState, $agState, [switch]$RecordWorkspace) {
     EnsureDir $CoreDir
@@ -219,6 +272,7 @@ function Save-Manifest([bool]$wsExisted, $ocState, $dshState, $agState, [switch]
     $oc = $script:OpencodeInjected
     $ds = $script:DshInjected
     $ag = $script:AntigravityInjected
+    $agMode = $script:SelectedAgMode
     if ($ocState -eq $true) { $oc = $true }
     elseif ($ocState -eq $false) { $oc = $false }
     elseif ($old -and $old.opencodeInjected) { $oc = $true }
@@ -239,10 +293,11 @@ function Save-Manifest([bool]$wsExisted, $ocState, $dshState, $agState, [switch]
         if ($old.opencodeInjected) { $oc = $true }
         if ($old.dshInjected) { $ds = $true }
         if ($old.antigravityInjected) { $ag = $true }
+        if (-not $RecordWorkspace -and $old.antigravityMode) { $agMode = "$($old.antigravityMode)" }
     }
     # An install writes the workspace; an inject on its own must not carry a
     # stale workspace forward, nor overwrite the one just written by install.
-    if ($RecordWorkspace) { $ws = $DefaultWorkspace; $wsC = (-not $wsExisted) }
+    if ($RecordWorkspace) { $ws = $DefaultWorkspace; $wsC = (-not $wsExisted); $agMode = $script:SelectedAgMode }
     [pscustomobject]@{
         tool             = "waku-core"
         installedAt      = $inst
@@ -254,6 +309,7 @@ function Save-Manifest([bool]$wsExisted, $ocState, $dshState, $agState, [switch]
         opencodeInjected   = $oc
         dshInjected        = $ds
         antigravityInjected = $ag
+        antigravityMode     = $agMode
         agentFile          = $AgentFile
         created          = @($created)
         createdDirs      = @($dirs)
@@ -261,18 +317,21 @@ function Save-Manifest([bool]$wsExisted, $ocState, $dshState, $agState, [switch]
     } | ConvertTo-Json -Depth 6 | Set-Content -LiteralPath $ManifestPath -Encoding UTF8
 }
 function Action-Install {
+    $mode = $script:SelectedAgMode
+    $modeLabel = Get-AgModeLabel $mode
     Head "INSTALL WAKU"
     Say "   Payload: $PayloadDir"
+    Say "   Mode:    $modeLabel"
     Say "   Targets: $GlobalGeminiDir  +  $DefaultWorkspace"
     Say ""
-    if (-not (Confirm "   Proceed with automated setup? [Y/n] ")) { Say "   $C_GRAY Cancelled.$C_RESET"; Start-Sleep -Seconds 1; return }
+    if (-not (Confirm "   Proceed with automated setup ($modeLabel)? [Y/n] ")) { Say "   $C_GRAY Cancelled.$C_RESET"; Start-Sleep -Seconds 1; return }
 
-    $md = Join-Path $PayloadDir "GEMINI.md"
+    $md = Get-AgProfileSource $mode
     $dom = Join-Path $PayloadDir ".gemini\domains"
     $ref = Join-Path $PayloadDir ".gemini\references"
     $tpl = Join-Path $PayloadDir "prompt.txt"
     if (-not (Test-Path -LiteralPath $md -PathType Leaf) -or -not (Test-Path -LiteralPath $dom) -or -not (Test-Path -LiteralPath $ref)) {
-        Say "   $C_ROSE[!]$C_GRAY Payload incomplete. GEMINI.md and .gemini\{domains,references} must sit next to this installer.$C_RESET"
+        Say "   $C_ROSE[!]$C_GRAY Payload incomplete. GEMINI.md / profiles and .gemini\{domains,references} must sit next to this installer.$C_RESET"
         if (-not $AutoYes) { Pause-Return }
         return
     }
@@ -297,7 +356,13 @@ function Action-Install {
     if (Test-Path -LiteralPath $tpl -PathType Leaf) { PlaceFile $tpl (Join-Path $DefaultWorkspace "prompt.txt") }
     foreach ($d in $DomainFiles) { $s = Join-Path $dom $d; if (Test-Path -LiteralPath $s) { PlaceFile $s (Join-Path $DefaultWorkspace ".gemini\domains\$d") } }
     foreach ($f in $RefFiles) { $s = Join-Path $ref $f; if (Test-Path -LiteralPath $s) { PlaceFile $s (Join-Path $DefaultWorkspace ".gemini\references\$f") } }
+    Sync-AgProfilesFolder $mode $DefaultWorkspace $true
     Say "   $C_GREEN[+]$C_GRAY workspace  $DefaultWorkspace$C_RESET"
+    if ($mode -eq "router") {
+        Say "   $C_GREEN[+]$C_GRAY profiles   router -> 4 model profiles deployed$C_RESET"
+    } else {
+        Say "   $C_GREEN[+]$C_GRAY profile    fixed -> $modeLabel$C_RESET"
+    }
 
     # desktop
     if (-not $NoDesktop -and (Test-Path -LiteralPath $tpl -PathType Leaf)) {
@@ -413,8 +478,14 @@ function Action-Delete {
         if ($m.workspaceCreated -and $ws -and (Test-Path -LiteralPath $ws -PathType Container)) {
             $rm = if ($AutoYes) { $true } else { Confirm "   Also remove workspace folder ($ws)? [y/N] " "n" }
             if ($rm) { Remove-Item -LiteralPath $ws -Recurse -Force -ErrorAction SilentlyContinue; Say "   $C_GREEN[+]$C_GRAY Workspace removed.$C_RESET" }
-            else { Say "   $C_GRAY Workspace preserved.$C_RESET" }
+            else {
+                $wsProf = Join-Path $ws ".gemini\profiles"
+                if (Test-Path -LiteralPath $wsProf -PathType Container) { Remove-Item -LiteralPath $wsProf -Recurse -Force -ErrorAction SilentlyContinue }
+                Say "   $C_GRAY Workspace preserved.$C_RESET"
+            }
         }
+        $globalProf = Join-Path $GlobalGeminiDir "profiles"
+        if (Test-Path -LiteralPath $globalProf -PathType Container) { Remove-Item -LiteralPath $globalProf -Recurse -Force -ErrorAction SilentlyContinue }
         foreach ($d in ($agDirs | Sort-Object -Property Length -Descending)) {
             if ($d -and (Test-Path -LiteralPath $d -PathType Container)) {
                 $left = @(Get-ChildItem -LiteralPath $d -Force -ErrorAction SilentlyContinue)
@@ -435,6 +506,7 @@ function Action-Delete {
             $m.created = @($keepCreated)
             $m.createdDirs = @($keepDirs)
             $m.antigravityInjected = $false
+            if ($null -ne $m.PSObject.Properties["antigravityMode"]) { $m.antigravityMode = "" }
             $m.workspace = ""
             $m.workspaceCreated = $false
             $m.updatedAt = (Get-Date).ToString("yyyy-MM-dd HH:mm:ss")
@@ -447,6 +519,8 @@ function Action-Delete {
         foreach ($d in $DomainFiles) { $p = Join-Path $GlobalGeminiDir "domains\$d"; if (Test-Path -LiteralPath $p) { Remove-Item -LiteralPath $p -Force -ErrorAction SilentlyContinue; $removed++ } }
         foreach ($f in $RefFiles) { $p = Join-Path $GlobalGeminiDir "references\$f"; if (Test-Path -LiteralPath $p) { Remove-Item -LiteralPath $p -Force -ErrorAction SilentlyContinue; $removed++ } }
         foreach ($p in @((Join-Path $GlobalGeminiDir "rules\GEMINI.md"), (Join-Path $GlobalGeminiDir "GEMINI.md"))) { if (Test-Path -LiteralPath $p) { Remove-Item -LiteralPath $p -Force -ErrorAction SilentlyContinue; $removed++ } }
+        $globalProf = Join-Path $GlobalGeminiDir "profiles"
+        if (Test-Path -LiteralPath $globalProf -PathType Container) { Remove-Item -LiteralPath $globalProf -Recurse -Force -ErrorAction SilentlyContinue }
         if (Test-Path -LiteralPath $CoreDir) { Remove-Item -LiteralPath $CoreDir -Recurse -Force -ErrorAction SilentlyContinue }
         foreach ($d in @((Join-Path $GlobalGeminiDir "domains"), (Join-Path $GlobalGeminiDir "references"), (Join-Path $GlobalGeminiDir "rules"))) {
             if (Test-Path -LiteralPath $d) { $left = @(Get-ChildItem -LiteralPath $d -Force -ErrorAction SilentlyContinue); if ($left.Count -eq 0) { Remove-Item -LiteralPath $d -Force -ErrorAction SilentlyContinue } }
@@ -462,6 +536,42 @@ function Action-Delete {
     if (-not $AutoYes) { Pause-Return }
 }
 
+function Action-SwitchAgMode([string]$mode) {
+    if ($AgModeList.id -notcontains $mode) { return }
+    $script:SelectedAgMode = $mode
+    $modeLabel = Get-AgModeLabel $mode
+    $src = Get-AgProfileSource $mode
+    if (-not (Test-Path -LiteralPath $src -PathType Leaf)) {
+        Say "   $C_ROSE[!]$C_GRAY Profile missing: $src$C_RESET"
+        return
+    }
+    $m = $null
+    if (Test-Path -LiteralPath $ManifestPath -PathType Leaf) {
+        try { $m = Get-Content -LiteralPath $ManifestPath -Raw | ConvertFrom-Json } catch { $m = $null }
+    }
+    $wsPath = if ($m -and $m.workspace) { "$($m.workspace)" } elseif (Test-Path -LiteralPath $DefaultWorkspace -PathType Container) { $DefaultWorkspace } else { "" }
+
+    EnsureDir (Join-Path $GlobalGeminiDir "rules")
+    Copy-Item -LiteralPath $src -Destination (Join-Path $GlobalGeminiDir "GEMINI.md") -Force
+    Copy-Item -LiteralPath $src -Destination (Join-Path $GlobalGeminiDir "rules\GEMINI.md") -Force
+    if ($wsPath -and (Test-Path -LiteralPath $wsPath -PathType Container)) {
+        Copy-Item -LiteralPath $src -Destination (Join-Path $wsPath "GEMINI.md") -Force
+    }
+    Sync-AgProfilesFolder $mode $wsPath $false
+
+    if ($m) {
+        $m | Add-Member -MemberType NoteProperty -Name "antigravityMode" -Value $mode -Force
+        $m | Add-Member -MemberType NoteProperty -Name "antigravityInjected" -Value $true -Force
+        $m.updatedAt = (Get-Date).ToString("yyyy-MM-dd HH:mm:ss")
+        $m | ConvertTo-Json -Depth 6 | Set-Content -LiteralPath $ManifestPath -Encoding UTF8
+    }
+    if ($mode -eq "router") {
+        Say "   $C_GREEN[+]$C_GRAY Antigravity switched -> Auto (Model Router) [4 profiles active]$C_RESET"
+    } else {
+        Say "   $C_GREEN[+]$C_GRAY Antigravity switched -> $modeLabel [fixed mode]$C_RESET"
+    }
+}
+
 function Test-PayloadTarget([string]$src, [string]$target) {
     if (-not (Test-Path -LiteralPath $target -PathType Leaf)) { return $false }
     try { return ((Get-FileHash -LiteralPath $target).Hash -eq (Get-FileHash -LiteralPath $src).Hash) } catch { return $false }
@@ -472,24 +582,40 @@ function Get-AppInstallStatus {
     if (Test-Path -LiteralPath $ManifestPath -PathType Leaf) {
         try { $m = Get-Content -LiteralPath $ManifestPath -Raw | ConvertFrom-Json } catch { $m = $null }
     }
-    $agSrc = Join-Path $PayloadDir "GEMINI.md"
     $agDst = Join-Path $GlobalGeminiDir "GEMINI.md"
     $ocSrc = Join-Path $PayloadDir $BypassFileName
 
     $agInstalled = $false
-    if (Test-PayloadTarget $agSrc $agDst) {
-        $agInstalled = $true
-    } elseif ($m -and $m.antigravityInjected -and (Test-Path -LiteralPath $agDst -PathType Leaf)) {
-        $agInstalled = $true
+    $agMode = ""
+    if (Test-Path -LiteralPath $agDst -PathType Leaf) {
+        foreach ($item in $AgModeList) {
+            $pSrc = Get-AgProfileSource $item.id
+            if (Test-PayloadTarget $pSrc $agDst) {
+                $agInstalled = $true
+                $agMode = $item.id
+                break
+            }
+        }
+        if (-not $agInstalled) {
+            $legacySrc = Join-Path $PayloadDir "GEMINI.md"
+            if (Test-PayloadTarget $legacySrc $agDst) {
+                $agInstalled = $true
+                $agMode = "hydrogen"
+            } elseif ($m -and $m.antigravityInjected) {
+                $agInstalled = $true
+                $agMode = if ($m.antigravityMode) { "$($m.antigravityMode)" } else { "hydrogen" }
+            }
+        }
     }
 
     $ocInstalled = Test-PayloadTarget $ocSrc $OpenCodeAgents
     $dshInstalled = Test-PayloadTarget $ocSrc $DshAgents
 
     return @{
-        antigravity = $agInstalled
-        opencode    = $ocInstalled
-        dsh         = $dshInstalled
+        antigravity     = $agInstalled
+        antigravityMode = $agMode
+        opencode        = $ocInstalled
+        dsh             = $dshInstalled
     }
 }
 

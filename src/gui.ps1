@@ -81,7 +81,7 @@ $form.ForeColor = $White
 $form.FormBorderStyle = [System.Windows.Forms.FormBorderStyle]::FixedDialog
 $form.MaximizeBox = $false
 $form.StartPosition = [System.Windows.Forms.FormStartPosition]::CenterScreen
-$form.ClientSize = New-Object System.Drawing.Size(480, 520)
+$form.ClientSize = New-Object System.Drawing.Size(480, 566)
 $IconFile = Join-Path $PSScriptRoot "waku.ico"
 if (Test-Path -LiteralPath $IconFile -PathType Leaf) {
     try { $form.Icon = New-Object System.Drawing.Icon($IconFile) } catch {}
@@ -394,10 +394,70 @@ function New-MenuRow([string]$num, [string]$title, [string]$subtitle, [int]$top,
     return $b
 }
 
-New-MenuRow "1" "Antigravity"       "Install bypass + AGENT.md" 132 { Run-Action ${function:Action-Install} "Install" }      { Run-Action ${function:Action-Delete} "Delete" }        "Delete" "antigravity" | Out-Null
-New-MenuRow "2" "OpenCode"          "Inject global AGENTS.md"   194 { Run-Action ${function:Action-InjectBypass} "Inject" }  { Run-Action ${function:Action-RemoveBypass} "Remove" }  "Remove" "opencode"    | Out-Null
-New-MenuRow "3" "DeepSeek Harness"  "Inject global AGENTS.md"   256 { Run-Action ${function:Action-InjectDsh} "Inject DSH" } { Run-Action ${function:Action-RemoveDsh} "Remove DSH" } "Remove" "dsh"         | Out-Null
-New-MenuRow "0" "Exit"              "Close this window"         318 { $form.Close() } | Out-Null
+$rowAg = New-MenuRow "1" "Antigravity"       "Mode: Auto (Model Router)" 132 { Run-Action ${function:Action-Install} "Install" }      { Run-Action ${function:Action-Delete} "Delete" }        "Delete" "antigravity"
+
+# --- Antigravity mode selector strip (Router vs Fixed Model) -------------------
+$script:SuppressModeChange = $false
+$modeBar = New-Object System.Windows.Forms.Panel
+$modeBar.Location = New-Object System.Drawing.Point(20, 192)
+$modeBar.Size = New-Object System.Drawing.Size(440, 34)
+$modeBar.BackColor = $Surface
+$modeBar.Add_Paint({
+    param($s, $e)
+    $g = $e.Graphics
+    $accent = New-Object System.Drawing.SolidBrush([System.Drawing.Color]::FromArgb(27, 75, 99))
+    $g.FillRectangle($accent, 0, 0, 3, $s.Height)
+    $accent.Dispose()
+    $lblFont = New-Object System.Drawing.Font("Segoe UI", 8.5, [System.Drawing.FontStyle]::Bold)
+    [System.Windows.Forms.TextRenderer]::DrawText($g, "Prompt Mode:", $lblFont, (New-Object System.Drawing.Point(16, 8)), $Muted)
+    $lblFont.Dispose()
+})
+$form.Controls.Add($modeBar)
+
+$cmbAgMode = New-Object System.Windows.Forms.ComboBox
+$cmbAgMode.Location = New-Object System.Drawing.Point(116, 5)
+$cmbAgMode.Size = New-Object System.Drawing.Size(218, 24)
+$cmbAgMode.DropDownStyle = [System.Windows.Forms.ComboBoxStyle]::DropDownList
+$cmbAgMode.FlatStyle = [System.Windows.Forms.FlatStyle]::Flat
+$cmbAgMode.BackColor = [System.Drawing.Color]::FromArgb(18, 28, 39)
+$cmbAgMode.ForeColor = $White
+$cmbAgMode.Font = New-Object System.Drawing.Font("Segoe UI", 9)
+foreach ($item in $AgModeList) {
+    $cmbAgMode.Items.Add($item.label) | Out-Null
+}
+$cmbAgMode.SelectedIndex = 0
+$modeBar.Controls.Add($cmbAgMode)
+
+$lblModeKind = New-Object System.Windows.Forms.Label
+$lblModeKind.Location = New-Object System.Drawing.Point(344, 8)
+$lblModeKind.Size = New-Object System.Drawing.Size(86, 18)
+$lblModeKind.TextAlign = [System.Drawing.ContentAlignment]::MiddleRight
+$lblModeKind.Font = New-Object System.Drawing.Font("Consolas", 8, [System.Drawing.FontStyle]::Bold)
+$lblModeKind.ForeColor = $Cyan
+$lblModeKind.Text = "ROUTER"
+$modeBar.Controls.Add($lblModeKind)
+
+$cmbAgMode.Add_SelectedIndexChanged({
+    if ($script:SuppressModeChange) { return }
+    $idx = $cmbAgMode.SelectedIndex
+    if ($idx -lt 0 -or $idx -ge $AgModeList.Count) { return }
+    $chosen = $AgModeList[$idx].id
+    $script:SelectedAgMode = $chosen
+    $lblModeKind.Text = if ($chosen -eq "router") { "ROUTER" } else { "FIXED" }
+    $lblModeKind.ForeColor = if ($chosen -eq "router") { $Cyan } else { $GreenGlow }
+
+    $st = Get-AppInstallStatus
+    if ($st.antigravity) {
+        Run-Action { Action-SwitchAgMode $script:SelectedAgMode } "Switch Mode"
+    } else {
+        $rowAg.Tag.Subtitle = "Install: $($AgModeList[$idx].label) + AGENT.md"
+        $rowAg.Invalidate()
+    }
+})
+
+New-MenuRow "2" "OpenCode"          "Inject global AGENTS.md"   238 { Run-Action ${function:Action-InjectBypass} "Inject" }  { Run-Action ${function:Action-RemoveBypass} "Remove" }  "Remove" "opencode"    | Out-Null
+New-MenuRow "3" "DeepSeek Harness"  "Inject global AGENTS.md"   300 { Run-Action ${function:Action-InjectDsh} "Inject DSH" } { Run-Action ${function:Action-RemoveDsh} "Remove DSH" } "Remove" "dsh"         | Out-Null
+New-MenuRow "0" "Exit"              "Close this window"         362 { $form.Close() } | Out-Null
 
 function Update-MenuStatus {
     try {
@@ -409,12 +469,35 @@ function Update-MenuStatus {
                 $r.Invalidate()
             }
         }
+        $activeMode = $st.antigravityMode
+        if ($st.antigravity -and $activeMode) {
+            $script:SelectedAgMode = $activeMode
+            $idx = 0
+            for ($i = 0; $i -lt $AgModeList.Count; $i++) {
+                if ($AgModeList[$i].id -eq $activeMode) { $idx = $i; break }
+            }
+            $script:SuppressModeChange = $true
+            $cmbAgMode.SelectedIndex = $idx
+            $script:SuppressModeChange = $false
+            $lblModeKind.Text = if ($activeMode -eq "router") { "ROUTER" } else { "FIXED" }
+            $lblModeKind.ForeColor = if ($activeMode -eq "router") { $Cyan } else { $GreenGlow }
+            $rowAg.Tag.Subtitle = "Active: $($AgModeList[$idx].label)"
+            $rowAg.Invalidate()
+        } else {
+            $idx = [Math]::Max(0, $cmbAgMode.SelectedIndex)
+            $chosen = $AgModeList[$idx].id
+            $script:SelectedAgMode = $chosen
+            $lblModeKind.Text = if ($chosen -eq "router") { "ROUTER" } else { "FIXED" }
+            $lblModeKind.ForeColor = if ($chosen -eq "router") { $Cyan } else { $GreenGlow }
+            $rowAg.Tag.Subtitle = "Install: $($AgModeList[$idx].label) + AGENT.md"
+            $rowAg.Invalidate()
+        }
     } catch {}
 }
 
 # --- log -------------------------------------------------------------------------
 $log = New-Object System.Windows.Forms.RichTextBox
-$log.Location = New-Object System.Drawing.Point(20, 390)
+$log.Location = New-Object System.Drawing.Point(20, 436)
 $log.Size = New-Object System.Drawing.Size(440, 110)
 $log.BackColor = [System.Drawing.Color]::FromArgb(5, 8, 11)
 $log.ForeColor = [System.Drawing.Color]::FromArgb(154, 167, 179)
@@ -427,6 +510,7 @@ $global:WakuGuiLog = $log
 
 function Run-Action([scriptblock]$action, [string]$name) {
     foreach ($b in $buttons) { $b.Enabled = $false }
+    $cmbAgMode.Enabled = $false
     $form.Cursor = [System.Windows.Forms.Cursors]::WaitCursor
     try {
         Say ""
@@ -435,6 +519,7 @@ function Run-Action([scriptblock]$action, [string]$name) {
         Say "   [!] $name failed: $($_.Exception.Message)"
     } finally {
         foreach ($b in $buttons) { $b.Enabled = $true }
+        $cmbAgMode.Enabled = $true
         $form.Cursor = [System.Windows.Forms.Cursors]::Default
         Update-MenuStatus
     }
