@@ -1,6 +1,6 @@
-{
-    "version":  "1.0.2",
-    "notes":  "feat: /swarm worker propagation and project workspace rule selector",
+﻿{
+    "version":  "1.0.3",
+    "notes":  "Merge branch \u0027master\u0027 of https://github.com/takeshi7502/wakubp",
     "downloadUrl":  "https://github.com/takeshi7502/wakubp/releases/latest/download/wakubp.exe",
-    "sha256":  "d057d383634b7460daa8e75d24a9c666370bc4ddc45bbbc952fc7991d54b4805"
+    "sha256":  "f891d23fcba88c18bb79e2e355afa332dfe9970b34dd4c24e2273b2df28077e2"
 }
