@@ -1,4 +1,4 @@
-﻿{
+{
     "version":  "1.0.2",
     "notes":  "feat: /swarm worker propagation (fork:coordinator) and project workspace rule selector",
     "downloadUrl":  "https://github.com/takeshi7502/wakubp/releases/latest/download/wakubp.exe",
