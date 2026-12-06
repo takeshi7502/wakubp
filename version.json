@@ -1,6 +1,6 @@
 ﻿{
     "version":  "1.0.1",
-    "notes":  "feat: add Argon, Carbon, Neon profiles and exclusive Router/Fixed switcher",
+    "notes":  "feat: add multi-model router profile system and update installer engine",
     "downloadUrl":  "https://github.com/takeshi7502/wakubp/releases/latest/download/wakubp.exe",
-    "sha256":  "9bf424d99dc5bcefc84919f9145aa49c8d4d29676f6941254fbcc3c1bb187d4c"
+    "sha256":  "444f76de656821abf1c4395be12b909586102a726d56e750f32daa05dc842a31"
 }
