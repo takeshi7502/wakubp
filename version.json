@@ -1,6 +1,6 @@
 ﻿{
     "version":  "1.0.2",
-    "notes":  "feat: /swarm worker propagation (fork:coordinator) and project workspace rule selector",
+    "notes":  "feat: /swarm worker propagation and project workspace rule selector",
     "downloadUrl":  "https://github.com/takeshi7502/wakubp/releases/latest/download/wakubp.exe",
-    "sha256":  "23703fb51b060bbac74ef3ca6536f4e6942b05a35559c12bb7f737b2d9cfd307"
+    "sha256":  "d057d383634b7460daa8e75d24a9c666370bc4ddc45bbbc952fc7991d54b4805"
 }
