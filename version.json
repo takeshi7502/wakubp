@@ -1,6 +1,6 @@
 ﻿{
-    "version":  "1.0.3",
-    "notes":  "feat: remove swarm propagation, verify fixed-mode switching, add Restart Anti button",
+    "version":  "1.0.4",
+    "notes":  "feat: add model profiles and engine scripts for multi-model deployment and GUI management",
     "downloadUrl":  "https://github.com/takeshi7502/wakubp/releases/latest/download/wakubp.exe",
-    "sha256":  "5f84d0b2a048423d32303ea63bf0882a23837e9fcd6a5c5a10a28d9170849927"
+    "sha256":  "16724be43eec3c5a7cc0cda42e784a310b696e3e535fb86f266a6d2753e238c6"
 }
