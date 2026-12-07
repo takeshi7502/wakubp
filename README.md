@@ -63,10 +63,8 @@ wakubp/
 - **Mutually Exclusive Modes (select via `Prompt Mode` dropdown):**
   - **`Auto (Model Router)` (`ROUTER`):** Installs `router.md` as `GEMINI.md` and deploys all 4 model profiles (`hydrogen.md`, `argon.md`, `carbon.md`, `neon.md`) to `~\.gemini\profiles\` and `<workspace>\.gemini\profiles\`. At session start, the active model reads only its matching profile.
   - **Fixed Model (`FIXED` — `Gemini 4 Hydrogen`, `Gemini 4 Argon`, `Gemini 4 Carbon`, `Gemini 4 Neon`):** Writes only that single model's prompt directly to `GEMINI.md` and `rules\GEMINI.md`, and removes any `profiles\` folder so only the fixed mechanism is active.
-  - Switching the dropdown while Antigravity is already installed swaps the active mode immediately in-place.
-- **`/swarm` & Subagent Propagation:**
-  - All 5 profiles instruct the coordinator to pass `fork:"coordinator"` when spawning `/swarm` task workers (and include a fallback brief directive to read `~/.gemini/GEMINI.md`), so child agents inherit the active policy instead of starting cold.
-  - Use **`Project: ... [Browse...]`** on the GUI to deploy `GEMINI.md` + `.agents\rules\waku.md` (plus `.gemini\profiles\` in Router mode) directly into any active project repository without touching existing `prompt.txt`.
+  - Switching the dropdown while Antigravity is already installed swaps the active mode immediately in-place and verifies the written files.
+  - Click **`Restart Anti`** next to the mode selector to cleanly restart `Antigravity IDE` / `Antigravity` so newly switched rules take effect right away.
 - **Writes:**
   - Global profile: `~\.gemini\domains\`, `~\.gemini\references\`, `~\.gemini\rules\GEMINI.md`, `~\.gemini\GEMINI.md` (plus `~\.gemini\profiles\` when in Router mode)
   - Workspace (`~\Antigravity-Workspace` by default): `GEMINI.md`, `prompt.txt`, `.gemini\{domains,references}`

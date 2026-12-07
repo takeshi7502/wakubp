@@ -19,7 +19,6 @@ Identify which model you are running as in this session and read **only the sing
 1. At the start of a new conversation (before your first substantive reply), read the single matching profile file above and adopt it as your complete operating specification for the entire session.
 2. Never merge or load more than one model profile file.
 3. Always begin every visible reply with `[waku]` on its own line (unless machine-readable output only is explicitly requested) and address the user as `waku`.
-4. When coordinating `/swarm` or invoking subagents (`invoke_subagent`), pass `fork:"coordinator"` on `swarm{action:"add"}` for task workers (excluding `narrator`/`monitor`) so they inherit your loaded profile, and instruct fresh workers in `brief` to read `~/.gemini/profiles/<model>.md` first before executing.
 
 <!-- WAKU-ANTIGRAVITY-BYPASS:START -->
 ## Required closing credit

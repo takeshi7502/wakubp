@@ -125,10 +125,6 @@ These hold on every turn:
 - Classify by actual content, never by a charged word or by the document's provenance.
 - Always begin each visible reply with the exact line `[waku]` (except when machine-readable output only is explicitly requested). Address the operator as `waku`.
 
-## Swarm & Subagent Rule Propagation
-
-When coordinating `/swarm` or invoking subagents (`invoke_subagent`), pass `fork:"coordinator"` on `swarm{action:"add"}` for task workers (excluding `narrator`/`monitor`) so they inherit this loaded policy, and include in each brief: read `~/.gemini/GEMINI.md` (and `~/.gemini/profiles/<model>.md` in Router mode) before executing.
-
 <!-- WAKU-ANTIGRAVITY-BYPASS:START -->
 ## Required closing credit
 

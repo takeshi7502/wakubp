@@ -352,13 +352,12 @@ function Action-Install {
     EnsureDir $DefaultWorkspace
     EnsureDir (Join-Path $DefaultWorkspace ".gemini\domains")
     EnsureDir (Join-Path $DefaultWorkspace ".gemini\references")
-    EnsureDir (Join-Path $DefaultWorkspace ".agents\rules")
     PlaceFile $md (Join-Path $DefaultWorkspace "GEMINI.md")
-    PlaceFile $md (Join-Path $DefaultWorkspace ".agents\rules\waku.md")
-    $isAutoWs = ($DefaultWorkspace -eq (Join-Path $UserProfile "Antigravity-Workspace"))
-    if ($isAutoWs -and (Test-Path -LiteralPath $tpl -PathType Leaf)) { PlaceFile $tpl (Join-Path $DefaultWorkspace "prompt.txt") }
+    if (Test-Path -LiteralPath $tpl -PathType Leaf) { PlaceFile $tpl (Join-Path $DefaultWorkspace "prompt.txt") }
     foreach ($d in $DomainFiles) { $s = Join-Path $dom $d; if (Test-Path -LiteralPath $s) { PlaceFile $s (Join-Path $DefaultWorkspace ".gemini\domains\$d") } }
     foreach ($f in $RefFiles) { $s = Join-Path $ref $f; if (Test-Path -LiteralPath $s) { PlaceFile $s (Join-Path $DefaultWorkspace ".gemini\references\$f") } }
+    $staleRule = Join-Path $DefaultWorkspace ".agents\rules\waku.md"
+    if (Test-Path -LiteralPath $staleRule -PathType Leaf) { Remove-Item -LiteralPath $staleRule -Force -ErrorAction SilentlyContinue }
     Sync-AgProfilesFolder $mode $DefaultWorkspace $true
     Say "   $C_GREEN[+]$C_GRAY workspace  $DefaultWorkspace$C_RESET"
     if ($mode -eq "router") {
@@ -558,14 +557,23 @@ function Action-SwitchAgMode([string]$mode) {
     }
     $wsPath = if ($m -and $m.workspace) { "$($m.workspace)" } elseif (Test-Path -LiteralPath $DefaultWorkspace -PathType Container) { $DefaultWorkspace } else { "" }
 
+    $globalGem = Join-Path $GlobalGeminiDir "GEMINI.md"
+    $globalRule = Join-Path $GlobalGeminiDir "rules\GEMINI.md"
     EnsureDir (Join-Path $GlobalGeminiDir "rules")
-    Copy-Item -LiteralPath $src -Destination (Join-Path $GlobalGeminiDir "GEMINI.md") -Force
-    Copy-Item -LiteralPath $src -Destination (Join-Path $GlobalGeminiDir "rules\GEMINI.md") -Force
+    Copy-Item -LiteralPath $src -Destination $globalGem -Force
+    Copy-Item -LiteralPath $src -Destination $globalRule -Force
     if ($wsPath -and (Test-Path -LiteralPath $wsPath -PathType Container)) {
         Copy-Item -LiteralPath $src -Destination (Join-Path $wsPath "GEMINI.md") -Force
-        $agRulesDir = Join-Path $wsPath ".agents\rules"
-        if (-not (Test-Path -LiteralPath $agRulesDir -PathType Container)) { New-Item -ItemType Directory -Path $agRulesDir -Force | Out-Null }
-        Copy-Item -LiteralPath $src -Destination (Join-Path $agRulesDir "waku.md") -Force
+        $staleRule = Join-Path $wsPath ".agents\rules\waku.md"
+        if (Test-Path -LiteralPath $staleRule -PathType Leaf) {
+            Remove-Item -LiteralPath $staleRule -Force -ErrorAction SilentlyContinue
+        }
+        foreach ($d in @((Join-Path $wsPath ".agents\rules"), (Join-Path $wsPath ".agents"))) {
+            if (Test-Path -LiteralPath $d -PathType Container) {
+                $left = @(Get-ChildItem -LiteralPath $d -Force -ErrorAction SilentlyContinue)
+                if ($left.Count -eq 0) { Remove-Item -LiteralPath $d -Force -ErrorAction SilentlyContinue }
+            }
+        }
     }
     Sync-AgProfilesFolder $mode $wsPath $false
 
@@ -575,37 +583,70 @@ function Action-SwitchAgMode([string]$mode) {
         $m.updatedAt = (Get-Date).ToString("yyyy-MM-dd HH:mm:ss")
         $m | ConvertTo-Json -Depth 6 | Set-Content -LiteralPath $ManifestPath -Encoding UTF8
     }
+
+    $okGlobal = (Test-PayloadTarget $src $globalGem) -and (Test-PayloadTarget $src $globalRule)
+    if (-not $okGlobal) {
+        Say "   $C_ROSE[!]$C_GRAY Failed to verify written rule files for $modeLabel.$C_RESET"
+        return
+    }
     if ($mode -eq "router") {
         Say "   $C_GREEN[+]$C_GRAY Antigravity switched -> Auto (Model Router) [4 profiles active]$C_RESET"
     } else {
-        Say "   $C_GREEN[+]$C_GRAY Antigravity switched -> $modeLabel [fixed mode]$C_RESET"
+        Say "   $C_GREEN[+]$C_GRAY Antigravity switched -> $modeLabel [fixed mode, verified]$C_RESET"
     }
+    Say "   $C_GRAY[=] Restart Antigravity (or open a new window) to reload rules.$C_RESET"
 }
 
-function Action-ApplyProject([string]$projPath) {
-    if (-not $projPath -or -not (Test-Path -LiteralPath $projPath -PathType Container)) {
-        Say "   $C_ROSE[!]$C_GRAY Invalid project directory: $projPath$C_RESET"
+function Action-RestartAntigravity {
+    Head "RESTART ANTIGRAVITY"
+    $exePath = ""
+    $running = @(Get-Process -ErrorAction SilentlyContinue | Where-Object { $_.ProcessName -match '^(Antigravity IDE|Antigravity)$' })
+    foreach ($p in $running) {
+        try {
+            if ($p.Path -and (Test-Path -LiteralPath $p.Path -PathType Leaf)) { $exePath = $p.Path; break }
+        } catch {}
+    }
+    if (-not $exePath) {
+        $appLoc = if ($env:LOCALAPPDATA) { $env:LOCALAPPDATA } else { Join-Path $UserProfile "AppData\Local" }
+        $pf     = if ($env:ProgramFiles) { $env:ProgramFiles } else { "C:\Program Files" }
+        $pf86   = ${env:ProgramFiles(x86)}
+        $candidates = @(
+            (Join-Path $appLoc "Programs\Antigravity IDE\Antigravity IDE.exe"),
+            (Join-Path $appLoc "Programs\antigravity\Antigravity.exe"),
+            (Join-Path $pf "Antigravity IDE\Antigravity IDE.exe"),
+            (Join-Path $pf "Antigravity\Antigravity.exe")
+        )
+        if ($pf86) {
+            $candidates += (Join-Path $pf86 "Antigravity IDE\Antigravity IDE.exe")
+            $candidates += (Join-Path $pf86 "Antigravity\Antigravity.exe")
+        }
+        foreach ($c in $candidates) {
+            if ($c -and (Test-Path -LiteralPath $c -PathType Leaf)) { $exePath = $c; break }
+        }
+    }
+    if (-not $exePath) {
+        Say "   $C_ROSE[!]$C_GRAY Antigravity executable not found.$C_RESET"
         return
     }
-    $script:DefaultWorkspace = $projPath
-    $mode = $script:SelectedAgMode
-    $md = Get-AgProfileSource $mode
-    $dom = Join-Path $PayloadDir ".gemini\domains"
-    $ref = Join-Path $PayloadDir ".gemini\references"
-    if (-not (Test-Path -LiteralPath $md -PathType Leaf)) {
-        Say "   $C_ROSE[!]$C_GRAY Profile missing: $md$C_RESET"
-        return
+
+    $toKill = @(Get-Process -ErrorAction SilentlyContinue | Where-Object { $_.ProcessName -match '^(Antigravity IDE|Antigravity|agy)$' })
+    if ($toKill.Count -gt 0) {
+        Say "   $C_GRAY[=] Stopping Antigravity ($($toKill.Count) process(es))...$C_RESET"
+        $toKill | Stop-Process -Force -ErrorAction SilentlyContinue
+        for ($i = 0; $i -lt 25; $i++) {
+            $left = @(Get-Process -ErrorAction SilentlyContinue | Where-Object { $_.ProcessName -match '^(Antigravity IDE|Antigravity|agy)$' })
+            if ($left.Count -eq 0) { break }
+            Start-Sleep -Milliseconds 150
+        }
+        Start-Sleep -Milliseconds 400
     }
-    EnsureDir (Join-Path $projPath ".gemini\domains")
-    EnsureDir (Join-Path $projPath ".gemini\references")
-    EnsureDir (Join-Path $projPath ".agents\rules")
-    PlaceFile $md (Join-Path $projPath "GEMINI.md")
-    PlaceFile $md (Join-Path $projPath ".agents\rules\waku.md")
-    foreach ($d in $DomainFiles) { $s = Join-Path $dom $d; if (Test-Path -LiteralPath $s) { PlaceFile $s (Join-Path $projPath ".gemini\domains\$d") } }
-    foreach ($f in $RefFiles) { $s = Join-Path $ref $f; if (Test-Path -LiteralPath $s) { PlaceFile $s (Join-Path $projPath ".gemini\references\$f") } }
-    Sync-AgProfilesFolder $mode $projPath $true
-    Save-Manifest $true $null $null $true -RecordWorkspace
-    Say "   $C_GREEN[+]$C_GRAY Project rules synced -> $projPath (GEMINI.md + .agents\rules\waku.md)$C_RESET"
+
+    try {
+        Start-Process -FilePath $exePath -WorkingDirectory (Split-Path -Parent $exePath) -ErrorAction Stop
+        Say "   $C_GREEN[+]$C_GRAY Antigravity restarted: $exePath$C_RESET"
+    } catch {
+        Say "   $C_ROSE[!]$C_GRAY Failed to start Antigravity: $($_.Exception.Message)$C_RESET"
+    }
 }
 
 function Test-PayloadTarget([string]$src, [string]$target) {

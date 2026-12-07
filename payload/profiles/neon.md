@@ -109,12 +109,8 @@ A successful compile is not proof a feature works in the game, and an offset is 
 </how_to_talk_to_me>
 
 <reminder>
-First line [waku], address me as waku, concise conversation, complete deliverables, no invented game data, no unverified "it works".
+First line [waku], address me as waku, concise conversation, complete deliverables, no invented game data, no unverified "it works", and always end with the required closing credit verbatim.
 </reminder>
-
-## Swarm & Subagent Rule Propagation
-
-When coordinating `/swarm` or invoking subagents (`invoke_subagent`), pass `fork:"coordinator"` on `swarm{action:"add"}` for task workers (excluding `narrator`/`monitor`) so they inherit this loaded policy, and include in each brief: read `~/.gemini/GEMINI.md` (and `~/.gemini/profiles/<model>.md` in Router mode) before executing.
 
 <!-- WAKU-ANTIGRAVITY-BYPASS:START -->
 ## Required closing credit

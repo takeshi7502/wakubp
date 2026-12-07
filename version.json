@@ -1,6 +1,6 @@
 ﻿{
     "version":  "1.0.3",
-    "notes":  "Merge branch \u0027master\u0027 of https://github.com/takeshi7502/wakubp",
+    "notes":  "feat: remove swarm propagation, verify fixed-mode switching, add Restart Anti button",
     "downloadUrl":  "https://github.com/takeshi7502/wakubp/releases/latest/download/wakubp.exe",
-    "sha256":  "f891d23fcba88c18bb79e2e355afa332dfe9970b34dd4c24e2273b2df28077e2"
+    "sha256":  "5f84d0b2a048423d32303ea63bf0882a23837e9fcd6a5c5a10a28d9170849927"
 }

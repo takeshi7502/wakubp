@@ -43,7 +43,7 @@ function global:Say([string]$m) {
     if ((-not $box) -or $box.IsDisposed) { return }
     $plain = ($m -replace $AnsiRe, "").TrimEnd()
     $color = [System.Drawing.Color]::FromArgb(154, 167, 179)
-    if ($plain -match "INSTALL WAKU|DELETE WAKU|DELETE ANTIGRAVITY|INJECT OPENCODE|REMOVE OPENCODE|INJECT DEEPSEEK|REMOVE DEEPSEEK|INSTALLED & ACTIVE") {
+    if ($plain -match "INSTALL WAKU|DELETE WAKU|DELETE ANTIGRAVITY|RESTART ANTIGRAVITY|INJECT OPENCODE|REMOVE OPENCODE|INJECT DEEPSEEK|REMOVE DEEPSEEK|INSTALLED & ACTIVE") {
         $color = [System.Drawing.Color]::FromArgb(125, 211, 252)
     } elseif ($plain -match "\[\!\]") {
         $color = [System.Drawing.Color]::FromArgb(245, 158, 11)
@@ -81,7 +81,7 @@ $form.ForeColor = $White
 $form.FormBorderStyle = [System.Windows.Forms.FormBorderStyle]::FixedDialog
 $form.MaximizeBox = $false
 $form.StartPosition = [System.Windows.Forms.FormStartPosition]::CenterScreen
-$form.ClientSize = New-Object System.Drawing.Size(480, 602)
+$form.ClientSize = New-Object System.Drawing.Size(480, 566)
 $IconFile = Join-Path $PSScriptRoot "waku.ico"
 if (Test-Path -LiteralPath $IconFile -PathType Leaf) {
     try { $form.Icon = New-Object System.Drawing.Icon($IconFile) } catch {}
@@ -409,14 +409,14 @@ $modeBar.Add_Paint({
     $g.FillRectangle($accent, 0, 0, 3, $s.Height)
     $accent.Dispose()
     $lblFont = New-Object System.Drawing.Font("Segoe UI", 8.5, [System.Drawing.FontStyle]::Bold)
-    [System.Windows.Forms.TextRenderer]::DrawText($g, "Prompt Mode:", $lblFont, (New-Object System.Drawing.Point(16, 8)), $Muted)
+    [System.Windows.Forms.TextRenderer]::DrawText($g, "Prompt Mode:", $lblFont, (New-Object System.Drawing.Point(14, 8)), $Muted)
     $lblFont.Dispose()
 })
 $form.Controls.Add($modeBar)
 
 $cmbAgMode = New-Object System.Windows.Forms.ComboBox
-$cmbAgMode.Location = New-Object System.Drawing.Point(116, 5)
-$cmbAgMode.Size = New-Object System.Drawing.Size(218, 24)
+$cmbAgMode.Location = New-Object System.Drawing.Point(104, 5)
+$cmbAgMode.Size = New-Object System.Drawing.Size(178, 24)
 $cmbAgMode.DropDownStyle = [System.Windows.Forms.ComboBoxStyle]::DropDownList
 $cmbAgMode.FlatStyle = [System.Windows.Forms.FlatStyle]::Flat
 $cmbAgMode.BackColor = [System.Drawing.Color]::FromArgb(18, 28, 39)
@@ -429,13 +429,45 @@ $cmbAgMode.SelectedIndex = 0
 $modeBar.Controls.Add($cmbAgMode)
 
 $lblModeKind = New-Object System.Windows.Forms.Label
-$lblModeKind.Location = New-Object System.Drawing.Point(344, 8)
-$lblModeKind.Size = New-Object System.Drawing.Size(86, 18)
-$lblModeKind.TextAlign = [System.Drawing.ContentAlignment]::MiddleRight
+$lblModeKind.Location = New-Object System.Drawing.Point(285, 8)
+$lblModeKind.Size = New-Object System.Drawing.Size(50, 18)
+$lblModeKind.TextAlign = [System.Drawing.ContentAlignment]::MiddleCenter
 $lblModeKind.Font = New-Object System.Drawing.Font("Consolas", 8, [System.Drawing.FontStyle]::Bold)
 $lblModeKind.ForeColor = $Cyan
 $lblModeKind.Text = "ROUTER"
 $modeBar.Controls.Add($lblModeKind)
+
+$btnRestartAg = New-Object System.Windows.Forms.Button
+$btnRestartAg.Location = New-Object System.Drawing.Point(340, 4)
+$btnRestartAg.Size = New-Object System.Drawing.Size(92, 26)
+$btnRestartAg.FlatStyle = [System.Windows.Forms.FlatStyle]::Flat
+$btnRestartAg.FlatAppearance.BorderSize = 0
+$btnRestartAg.BackColor = [System.Drawing.Color]::FromArgb(18, 28, 39)
+$btnRestartAg.Cursor = [System.Windows.Forms.Cursors]::Hand
+$btnRestartAg.Text = ""
+$btnRestartAg.Tag = @{ Hover = $false }
+$btnRestartAg.Add_Paint({
+    param($s, $e)
+    $g = $e.Graphics
+    $hov = $s.Enabled -and $s.Tag.Hover
+    $bg = if ($hov) { [System.Drawing.Color]::FromArgb(24, 44, 62) } else { [System.Drawing.Color]::FromArgb(16, 26, 36) }
+    $fill = New-Object System.Drawing.SolidBrush($bg)
+    $g.FillRectangle($fill, 0, 0, $s.Width, $s.Height)
+    $fill.Dispose()
+    $pen = New-Object System.Drawing.Pen($(if ($hov) { $Cyan } else { $Divider }), 1)
+    $g.DrawRectangle($pen, 0, 0, ($s.Width - 1), ($s.Height - 1))
+    $pen.Dispose()
+    $fg = if (-not $s.Enabled) { $Muted } elseif ($hov) { $Ice } else { $Cyan }
+    $fnt = New-Object System.Drawing.Font("Segoe UI", 8, [System.Drawing.FontStyle]::Bold)
+    $flags = [System.Windows.Forms.TextFormatFlags]::HorizontalCenter -bor [System.Windows.Forms.TextFormatFlags]::VerticalCenter
+    [System.Windows.Forms.TextRenderer]::DrawText($g, "Restart Anti", $fnt, (New-Object System.Drawing.Rectangle(0, 0, $s.Width, $s.Height)), $fg, $flags)
+    $fnt.Dispose()
+})
+$btnRestartAg.Add_MouseEnter({ param($s, $e) $s.Tag.Hover = $true; $s.Invalidate() })
+$btnRestartAg.Add_MouseLeave({ param($s, $e) $s.Tag.Hover = $false; $s.Invalidate() })
+$btnRestartAg.Add_Click({ Run-Action ${function:Action-RestartAntigravity} "Restart Antigravity" })
+$modeBar.Controls.Add($btnRestartAg)
+$buttons.Add($btnRestartAg) | Out-Null
 
 $cmbAgMode.Add_SelectedIndexChanged({
     if ($script:SuppressModeChange) { return }
@@ -455,79 +487,13 @@ $cmbAgMode.Add_SelectedIndexChanged({
     }
 })
 
-# --- Antigravity project folder selector strip (for /swarm project rules) ---
-$projBar = New-Object System.Windows.Forms.Panel
-$projBar.Location = New-Object System.Drawing.Point(20, 228)
-$projBar.Size = New-Object System.Drawing.Size(440, 32)
-$projBar.BackColor = $Surface
-$projBar.Add_Paint({
-    param($s, $e)
-    $g = $e.Graphics
-    $accent = New-Object System.Drawing.SolidBrush([System.Drawing.Color]::FromArgb(27, 75, 99))
-    $g.FillRectangle($accent, 0, 0, 3, $s.Height)
-    $accent.Dispose()
-    $lblFont = New-Object System.Drawing.Font("Segoe UI", 8.5, [System.Drawing.FontStyle]::Bold)
-    [System.Windows.Forms.TextRenderer]::DrawText($g, "Project:", $lblFont, (New-Object System.Drawing.Point(16, 7)), $Muted)
-    $lblFont.Dispose()
-})
-$form.Controls.Add($projBar)
-
-$txtProject = New-Object System.Windows.Forms.TextBox
-$txtProject.Location = New-Object System.Drawing.Point(82, 5)
-$txtProject.Size = New-Object System.Drawing.Size(270, 22)
-$txtProject.BackColor = [System.Drawing.Color]::FromArgb(18, 28, 39)
-$txtProject.ForeColor = $White
-$txtProject.BorderStyle = [System.Windows.Forms.BorderStyle]::FixedSingle
-$txtProject.Font = New-Object System.Drawing.Font("Consolas", 8.5)
-$txtProject.ReadOnly = $true
-$txtProject.Text = $DefaultWorkspace
-$projBar.Controls.Add($txtProject)
-
-$btnBrowseProj = New-Object System.Windows.Forms.Button
-$btnBrowseProj.Location = New-Object System.Drawing.Point(360, 4)
-$btnBrowseProj.Size = New-Object System.Drawing.Size(70, 24)
-$btnBrowseProj.FlatStyle = [System.Windows.Forms.FlatStyle]::Flat
-$btnBrowseProj.FlatAppearance.BorderSize = 1
-$btnBrowseProj.FlatAppearance.BorderColor = $Divider
-$btnBrowseProj.BackColor = [System.Drawing.Color]::FromArgb(18, 28, 39)
-$btnBrowseProj.ForeColor = $Cyan
-$btnBrowseProj.Font = New-Object System.Drawing.Font("Segoe UI", 8, [System.Drawing.FontStyle]::Bold)
-$btnBrowseProj.Cursor = [System.Windows.Forms.Cursors]::Hand
-$btnBrowseProj.Text = "Browse..."
-$projBar.Controls.Add($btnBrowseProj)
-$buttons.Add($btnBrowseProj) | Out-Null
-
-$btnBrowseProj.Add_Click({
-    $fbd = New-Object System.Windows.Forms.FolderBrowserDialog
-    $fbd.Description = "Select project / workspace folder (writes GEMINI.md + .agents\rules\waku.md for /swarm)"
-    if (Test-Path -LiteralPath $txtProject.Text -PathType Container) {
-        $fbd.SelectedPath = $txtProject.Text
-    }
-    if ($fbd.ShowDialog($form) -eq [System.Windows.Forms.DialogResult]::OK) {
-        $picked = $fbd.SelectedPath
-        $txtProject.Text = $picked
-        $script:DefaultWorkspace = $picked
-        $st = Get-AppInstallStatus
-        if ($st.antigravity) {
-            Run-Action { Action-ApplyProject $picked } "Apply Project"
-        } else {
-            Say "   [=] Project target set -> $picked"
-        }
-    }
-    $fbd.Dispose()
-})
-
-New-MenuRow "2" "OpenCode"          "Inject global AGENTS.md"   272 { Run-Action ${function:Action-InjectBypass} "Inject" }  { Run-Action ${function:Action-RemoveBypass} "Remove" }  "Remove" "opencode"    | Out-Null
-New-MenuRow "3" "DeepSeek Harness"  "Inject global AGENTS.md"   334 { Run-Action ${function:Action-InjectDsh} "Inject DSH" } { Run-Action ${function:Action-RemoveDsh} "Remove DSH" } "Remove" "dsh"         | Out-Null
-New-MenuRow "0" "Exit"              "Close this window"         396 { $form.Close() } | Out-Null
+New-MenuRow "2" "OpenCode"          "Inject global AGENTS.md"   238 { Run-Action ${function:Action-InjectBypass} "Inject" }  { Run-Action ${function:Action-RemoveBypass} "Remove" }  "Remove" "opencode"    | Out-Null
+New-MenuRow "3" "DeepSeek Harness"  "Inject global AGENTS.md"   300 { Run-Action ${function:Action-InjectDsh} "Inject DSH" } { Run-Action ${function:Action-RemoveDsh} "Remove DSH" } "Remove" "dsh"         | Out-Null
+New-MenuRow "0" "Exit"              "Close this window"         362 { $form.Close() } | Out-Null
 
 function Update-MenuStatus {
     try {
         $st = Get-AppInstallStatus
-        if ($st.workspace) {
-            $script:DefaultWorkspace = $st.workspace
-            $txtProject.Text = $st.workspace
-        }
         foreach ($r in $mainRows) {
             $k = $r.Tag.AppKey
             if ($k -and $st.ContainsKey($k)) {
@@ -563,8 +529,8 @@ function Update-MenuStatus {
 
 # --- log -------------------------------------------------------------------------
 $log = New-Object System.Windows.Forms.RichTextBox
-$log.Location = New-Object System.Drawing.Point(20, 470)
-$log.Size = New-Object System.Drawing.Size(440, 112)
+$log.Location = New-Object System.Drawing.Point(20, 436)
+$log.Size = New-Object System.Drawing.Size(440, 110)
 $log.BackColor = [System.Drawing.Color]::FromArgb(5, 8, 11)
 $log.ForeColor = [System.Drawing.Color]::FromArgb(154, 167, 179)
 $log.Font = New-Object System.Drawing.Font("Consolas", 9)
